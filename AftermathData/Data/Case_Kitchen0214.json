@@ -862,7 +862,7 @@
   "E01",
   "E02"
  ],
- "Swabs": 8,
+ "Swabs": 24,
  "Tolerances": {
   "ShooterFullCm": 75,
   "ShooterPartialCm": 150,

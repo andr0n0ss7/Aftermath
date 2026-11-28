@@ -11,3 +11,4 @@ DerivedDataCache/
 *.suo
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
+error_outputlist.txt
