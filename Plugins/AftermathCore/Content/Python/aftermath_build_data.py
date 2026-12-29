@@ -53,16 +53,100 @@ def scalar_param(mat, name, value, x, y):
     return e
 
 
+def clear_graph(mat):
+    # One call can leave nodes behind, so repeat until the graph is empty.
+    for _ in range(20):
+        if mel.get_num_material_expressions(mat) == 0:
+            return
+        mel.delete_all_material_expressions(mat)
+    raise RuntimeError("Could not clear the graph of " + mat.get_name())
+
+
 def build_surface_material():
-    """M_AM_Surface: flat colour + roughness + metallic. Placeholder until Fab materials arrive in Phase 3."""
+    """M_AM_Surface: Base Colour, Normal and ORM textures with tiling, plus a grime overlay.
+
+    Each map has a static switch, off by default. While it is off, the plain parameters are used instead (BaseColor
+    colour, Roughness, Metallic, flat normal, no occlusion) and the texture is compiled out, so it costs nothing.
+    The BaseColor colour and the BaseColor texture share a name on purpose; Unreal keeps parameter types apart.
+    """
     m = get_or_create("M_AM_Surface", ROOT + "/Materials", unreal.Material, unreal.MaterialFactoryNew())
-    mel.delete_all_material_expressions(m)
-    c = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -400, -100)
-    c.set_editor_property("parameter_name", "BaseColor")
-    c.set_editor_property("default_value", unreal.LinearColor(0.7, 0.7, 0.7, 1))
-    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(scalar_param(m, "Roughness", 0.8, -400, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    mel.connect_material_property(scalar_param(m, "Metallic", 0.0, -400, 200), "", unreal.MaterialProperty.MP_METALLIC)
+    clear_graph(m)
+
+    def node(cls, x, y, **props):
+        e = mel.create_material_expression(m, cls, x, y)
+        for k, v in props.items():
+            e.set_editor_property(k, v)
+        return e
+
+    def link(src, out, dst, pin):
+        if not mel.connect_material_expressions(src, out, dst, pin):
+            raise RuntimeError("M_AM_Surface: could not connect to pin " + pin)
+
+    def output(src, prop):
+        if not mel.connect_material_property(src, "", prop):
+            raise RuntimeError("M_AM_Surface: could not connect to " + str(prop))
+
+    def scalar(name, value, x, y, group):
+        return node(unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=value, group=group)
+
+    def color(name, rgb, x, y, group):
+        return node(unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name,
+                    default_value=unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1), group=group)
+
+    def tiled_uv(tiling, x, y):
+        uv = node(unreal.MaterialExpressionTextureCoordinate, x, y)
+        mul = node(unreal.MaterialExpressionMultiply, x + 200, y)
+        link(uv, "", mul, "A")
+        link(tiling, "", mul, "B")
+        return mul
+
+    def texture(name, default, sampler, uv, x, y, group):
+        # The placeholder must match the sampler type or the material does not compile once the switch is on.
+        t = node(unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name=name,
+                 texture=eal.load_asset("/Engine/EngineMaterials/" + default), sampler_type=sampler, group=group)
+        link(uv, "", t, "UVs")
+        return t
+
+    def switch(name, on, on_pin, off, x, y, group):
+        s = node(unreal.MaterialExpressionStaticSwitchParameter, x, y, parameter_name=name, default_value=False, group=group)
+        link(on, on_pin, s, "True")
+        link(off, "", s, "False")
+        return s
+
+    fallback, maps, grime = "1 Fallback values", "2 Textures", "3 Grime"
+    kind = unreal.MaterialSamplerType
+
+    uv = tiled_uv(scalar("UVTiling", 1.0, -1500, 150, maps), -1500, 0)
+    base_tex = texture("BaseColor", "T_Default_BaseColor", kind.SAMPLERTYPE_COLOR, uv, -1000, -300, maps)
+    normal_tex = texture("Normal", "DefaultNormal", kind.SAMPLERTYPE_NORMAL, uv, -1000, 700, maps)
+    orm_tex = texture("ORM", "DefaultDiffuse_TC_Masks", kind.SAMPLERTYPE_MASKS, uv, -1000, 250, maps)
+
+    base = switch("UseBaseColorTexture", base_tex, "RGB",
+                  color("BaseColor", (0.7, 0.7, 0.7), -1000, -500, fallback), -600, -400, maps)
+    # The three ORM switches share one name, so they are a single checkbox in the instance.
+    roughness = switch("UseORMTexture", orm_tex, "G", scalar("Roughness", 0.8, -1000, 500, fallback), -600, 250, maps)
+    metallic = switch("UseORMTexture", orm_tex, "B", scalar("Metallic", 0.0, -1000, 600, fallback), -600, 400, maps)
+    occlusion = switch("UseORMTexture", orm_tex, "R", node(unreal.MaterialExpressionConstant, -800, 550, r=1.0), -600, 550, maps)
+    normal = switch("UseNormalTexture", normal_tex, "RGB",
+                    node(unreal.MaterialExpressionConstant3Vector, -800, 950, constant=unreal.LinearColor(0, 0, 1, 1)),
+                    -600, 750, maps)
+
+    # Grime has its own tiling so that it does not repeat in step with the surface. White in the mask = dirty.
+    grime_uv = tiled_uv(scalar("GrimeTiling", 1.0, -1500, -750, grime), -1500, -900)
+    grime_mask = texture("GrimeMask", "DefaultDiffuse_TC_Masks", kind.SAMPLERTYPE_MASKS, grime_uv, -1000, -900, grime)
+    grime_amount = node(unreal.MaterialExpressionMultiply, -600, -800)
+    link(grime_mask, "R", grime_amount, "A")
+    link(scalar("GrimeAmount", 1.0, -1000, -650, grime), "", grime_amount, "B")
+    dirty = node(unreal.MaterialExpressionLinearInterpolate, -300, -600)
+    link(base, "", dirty, "A")
+    link(color("GrimeColor", (0.05, 0.04, 0.03), -600, -650, grime), "", dirty, "B")
+    link(grime_amount, "", dirty, "Alpha")
+
+    output(switch("UseGrime", dirty, "", base, -50, -400, grime), unreal.MaterialProperty.MP_BASE_COLOR)
+    output(roughness, unreal.MaterialProperty.MP_ROUGHNESS)
+    output(metallic, unreal.MaterialProperty.MP_METALLIC)
+    output(occlusion, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    output(normal, unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(m)
     return m
 

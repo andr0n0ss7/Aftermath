@@ -35,6 +35,10 @@ ricochets, glass, cartridge cases and firearms, runs strings, places shooters an
 - Keep evidence surfaces where the blockout put them: evidence positions come from the case JSON.
 - Materials are instances of the few master materials (`M_AM_Surface`, `M_AM_Decal`, `M_AM_Glass`); textures are
   Base Colour, Normal and ORM. Texel density about 512 px/m, 1024 px/m on surfaces inspected up close.
+- `M_AM_Surface`: to use a texture, set `BaseColor`, `Normal` or `ORM` on the instance **and** tick `UseBaseColorTexture`,
+  `UseNormalTexture` or `UseORMTexture`. Unticked maps cost nothing and fall back to the colour, Roughness and Metallic
+  parameters. `UVTiling` scales all three. `UseGrime` adds `GrimeMask` (white = dirty) with its own tiling, colour and amount.
+  Import ORM and grime masks as Masks (no sRGB). Change the graph in `aftermath_build_data.py`, not in the editor.
 - After visual changes check `stat unit` on Medium and keep under the budgets.
 - Close the editor before committing.
 
