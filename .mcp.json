@@ -1,8 +1,10 @@
 {
   "mcpServers": {
     "ue-mcp": {
-      "command": "npx",
+      "command": "cmd",
       "args": [
+        "/c",
+        "npx",
         "-y",
         "--min-release-age=0",
         "ue-mcp@latest",
