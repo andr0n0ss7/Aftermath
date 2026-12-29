@@ -24,8 +24,6 @@ AAMInvestigator::AAMInvestigator()
 	CrouchedEyeHeight = 32.f;  // ~82 cm eye height crouched
 
 	UCharacterMovementComponent* CMC = GetCharacterMovement();
-	CMC->MaxWalkSpeed = WalkSpeed;
-	CMC->MaxWalkSpeedCrouched = 75.f;
 	CMC->GetNavAgentPropertiesRef().bCanCrouch = true;
 	CMC->SetCrouchedHalfHeight(48.f);
 	CMC->BrakingDecelerationWalking = 1400.f;
@@ -40,15 +38,30 @@ AAMInvestigator::AAMInvestigator()
 	Flashlight->SetupAttachment(Camera);
 	Flashlight->SetRelativeLocation(FVector(5.f, 16.f, -13.f));
 	Flashlight->SetIntensityUnits(ELightUnits::Lumens);
-	Flashlight->SetIntensity(700.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.96f, 0.9f));
-	Flashlight->SetInnerConeAngle(9.f);
-	Flashlight->SetOuterConeAngle(24.f);
 	Flashlight->SetAttenuationRadius(1000.f);
 	Flashlight->SetCastShadows(true);
 	Flashlight->SetSourceRadius(1.5f);
 
 	bUseControllerRotationYaw = true;
+
+	ApplyTuning();
+}
+
+void AAMInvestigator::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	// The constructor only sees the C++ defaults; Blueprint values are loaded by now.
+	ApplyTuning();
+}
+
+void AAMInvestigator::ApplyTuning()
+{
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = CrouchSpeed;
+	Flashlight->SetIntensity(FlashlightIntensity);
+	Flashlight->SetInnerConeAngle(FMath::Min(FlashlightInnerCone, FlashlightOuterCone));
+	Flashlight->SetOuterConeAngle(FlashlightOuterCone);
 }
 
 UAMCaseSubsystem* AAMInvestigator::GetCase() const

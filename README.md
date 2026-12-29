@@ -13,10 +13,24 @@ against what really happened.
 2. Clone: `git clone https://github.com/andr0n0ss7/aftermath.git C:\Dev\Aftermath`
 3. Right-click `Aftermath.uproject` → **Generate Visual Studio project files** → open `Aftermath.sln` →
    **Development Editor / Win64** → Build.
-4. Open `Aftermath.uproject`. Tools → Execute Python Script →
-   `Plugins/AftermathCore/Content/Python/aftermath_setup.py`. Wait for `[Aftermath] Done. Press Play.`
+4. Open `Aftermath.uproject`. A fresh clone already contains the Kitchen level and its assets, so there is nothing to
+   generate. To rebuild them, see [Rebuilding generated content](#rebuilding-generated-content).
 5. Build → **Build Lighting Only**. Press **Play**.
-6. Commit what the script created: `git add -A`, `git commit -m "Generated Kitchen level"`, `git push`.
+6. Commit the result: `git add -A`, `git commit -m "Baked lighting"`, `git push`.
+
+## Rebuilding generated content
+
+Two editor scripts in `Plugins/AftermathCore/Content/Python/`, run with Tools → Execute Python Script:
+
+| Script | Builds | Existing content |
+| --- | --- | --- |
+| `aftermath_build_data.py` | Textures, materials, surface library, firearm data, case data | Overwrites the generated assets, including hand edits. Never touches a level |
+| `aftermath_build_level.py` | The Kitchen level: blockout, lights, player start, case director | **Refuses to run if the level exists.** Needs the data assets, so run the data script first |
+
+To rebuild an existing level anyway, type `py aftermath_build_level.py --force` in the Output Log (Cmd mode). This
+**deletes every actor in the `Aftermath/` outliner folders**, hand-made changes included, so commit first.
+
+If only the case JSON or `SurfaceProfiles.json` changed, use *Reimport From Json* on its asset instead.
 
 ## Repository layout
 
@@ -24,11 +38,11 @@ against what really happened.
 | --- | --- |
 | `Aftermath.uproject`, `Source/` | The Unreal project and a thin game module |
 | `Plugins/AftermathCore/` | All game logic in C++: case data, ballistics, evidence, tools, firearms, surfaces, scoring, player, HUD |
-| `Plugins/AftermathCore/Content/Python/` | Editor script that builds materials, the level, lights and data assets |
+| `Plugins/AftermathCore/Content/Python/` | Editor scripts: one builds the data assets, one builds the level |
 | `AftermathData/Data/` | Case files (ground truth), level blockouts, the surface library (23 crime-scene materials) |
 | `AftermathData/Textures/` | Defect decals and glass crack masks |
 | `Config/` | Engine, scalability and input settings tuned for low-end PCs |
-| `Content/` | Unreal assets (created by the setup script, then edited in the editor) |
+| `Content/` | Unreal assets (created by the build scripts, then edited in the editor) |
 | `Docs/` | Setup, performance budgets, level design rules, firearm model pipeline |
 
 ## Controls (greybox HUD)

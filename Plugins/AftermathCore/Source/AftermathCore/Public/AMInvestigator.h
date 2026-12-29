@@ -24,6 +24,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void PawnClientRestart() override;
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USpotLightComponent> Flashlight;
@@ -35,8 +36,18 @@ public:
 	UPROPERTY(BlueprintReadOnly) bool bReportOpen = false;
 
 	UPROPERTY(EditAnywhere, Category = "Investigator") float ReachCm = 260.f;
-	UPROPERTY(EditAnywhere, Category = "Investigator") float WalkSpeed = 150.f;
-	UPROPERTY(EditAnywhere, Category = "Investigator") float FastSpeed = 260.f;
+	// Tune these in BP_Investigator (Class Defaults). They overwrite the matching settings on the movement and
+	// Flashlight components, so changing those components directly has no effect.
+	UPROPERTY(EditAnywhere, Category = "Investigator|Movement", meta = (ClampMin = "0", ForceUnits = "cm/s")) float WalkSpeed = 150.f;
+	UPROPERTY(EditAnywhere, Category = "Investigator|Movement", meta = (ClampMin = "0", ForceUnits = "cm/s")) float CrouchSpeed = 75.f;
+	/** Speed while Shift is held. */
+	UPROPERTY(EditAnywhere, Category = "Investigator|Movement", meta = (ClampMin = "0", ForceUnits = "cm/s")) float FastSpeed = 260.f;
+	/** Lumens. */
+	UPROPERTY(EditAnywhere, Category = "Investigator|Flashlight", meta = (ClampMin = "0", ForceUnits = "lm")) float FlashlightIntensity = 700.f;
+	/** Half-angle of the full-brightness centre. Never wider than the outer cone. */
+	UPROPERTY(EditAnywhere, Category = "Investigator|Flashlight", meta = (ClampMin = "1", ClampMax = "80", ForceUnits = "deg")) float FlashlightInnerCone = 9.f;
+	/** Half-angle at which the beam has faded to nothing. */
+	UPROPERTY(EditAnywhere, Category = "Investigator|Flashlight", meta = (ClampMin = "1", ClampMax = "80", ForceUnits = "deg")) float FlashlightOuterCone = 24.f;
 	UPROPERTY(EditAnywhere, Category = "Investigator") float LookSensitivity = 1.0f;
 
 	UAMCaseSubsystem* GetCase() const;
@@ -52,6 +63,8 @@ public:
 	UFUNCTION(Exec) void AMTruth(bool bOn);
 
 private:
+	/** Copies the speeds and flashlight settings above to the components that use them. */
+	void ApplyTuning();
 	void BuildInput();
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);

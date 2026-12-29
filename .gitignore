@@ -14,3 +14,6 @@ Plugins/*/Intermediate/
 error_outputlist.txt
 ue-mcp.local.yml
 .ue-mcp/sources/
+
+# Python bytecode from the editor scripts
+__pycache__/

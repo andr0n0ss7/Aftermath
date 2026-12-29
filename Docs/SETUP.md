@@ -74,14 +74,32 @@ git lfs pull
 2. Open `Aftermath.sln`, set **Development Editor** and **Win64**, Build → Build Solution.
    On errors: View → Error List, copy everything, send it over.
 3. Double-click `Aftermath.uproject`. Python and Editor Scripting plugins are already enabled by the project.
-4. Tools → Execute Python Script → `Plugins/AftermathCore/Content/Python/aftermath_setup.py`.
+4. The Kitchen level and its assets are already in the repository. Only if `Content/Aftermath` is missing, generate them:
+   Tools → Execute Python Script, in `Plugins/AftermathCore/Content/Python/`, in this order:
+   1. `aftermath_build_data.py`; wait for `[Aftermath] Data assets done.`
+   2. `aftermath_build_level.py`; wait for `[Aftermath] Level done.`
 5. Build → Build Lighting Only → Play.
-6. Commit the generated assets:
+6. Commit the baked lighting and any generated assets:
    ```powershell
    git add -A
-   git commit -m "Generated Kitchen level and assets"
+   git commit -m "Baked lighting"
    git push
    ```
+
+## Rebuilding data or the level
+
+Commit first, so `git restore .` can undo it.
+
+- **Only the case JSON or `SurfaceProfiles.json` changed:** use *Reimport From Json* on its asset. No script needed.
+- **All data assets:** run `aftermath_build_data.py`. It overwrites the generated textures, materials, surface library,
+  firearm data and case data, including hand edits. It never opens, changes or saves a level.
+- **The level:** `aftermath_build_level.py` refuses to run if the level already exists, and changes nothing. To rebuild
+  it anyway, use the force flag in the Output Log (Cmd mode):
+  ```
+  py aftermath_build_level.py --force
+  ```
+  This deletes and rebuilds every actor in the `Aftermath/` outliner folders, hand-made changes included. Actors in
+  other folders are kept. Save the open level first: unsaved changes are lost. Rebuild the lighting afterwards.
 
 ## Daily routine
 

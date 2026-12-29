@@ -20,9 +20,11 @@ ricochets, glass, cartridge cases and firearms, runs strings, places shooters an
 
 - `Plugins/AftermathCore/Source`: all game logic (case data, ballistics, evidence actor, case subsystem and scoring,
   investigator, debug HUD, strings, firearm and surface data).
-- `Plugins/AftermathCore/Content/Python/aftermath_setup.py`: builds materials, the Kitchen level, lights and data assets.
-  It rebuilds every actor in the `Aftermath/` outliner folders (Blockout, Lighting, Gameplay). **Do not re-run it on a
-  level that has been hand-polished**; for data changes use *Reimport From Json* on the case asset.
+- `Plugins/AftermathCore/Content/Python/aftermath_build_data.py`: builds textures, materials, surface library, firearm and case
+  data. Overwrites hand edits to those assets; never touches a level. For JSON changes use *Reimport From Json* instead.
+- `Plugins/AftermathCore/Content/Python/aftermath_build_level.py`: builds the Kitchen level. Refuses if the level exists unless
+  given `--force`, which rebuilds every actor in the `Aftermath/` outliner folders (Blockout, Lighting, Gameplay).
+  **Do not force it on a level that has been hand-polished.**
 - `AftermathData/Data`: case JSON (ground truth), level blockout JSON, `SurfaceProfiles.json`.
 - `AftermathData/Textures`: defect decals and glass masks (plain git, not LFS: the cloud proxy blocks LFS uploads).
 - Coordinates in the JSON are metres, y up: UE X = x*100, Y = z*100, Z = y*100 (cm).

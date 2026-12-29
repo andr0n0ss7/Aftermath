@@ -9,12 +9,15 @@
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "UObject/ConstructorHelpers.h"
 
 // ---------------- Game mode ----------------
 
 AAMGameMode::AAMGameMode()
 {
-	DefaultPawnClass = AAMInvestigator::StaticClass();
+	// The Blueprint child holds the tuned speeds and flashlight; the plain C++ pawn is the fallback if it is missing.
+	static ConstructorHelpers::FClassFinder<APawn> InvestigatorBP(TEXT("/Game/Aftermath/Blueprints/BP_Investigator"));
+	DefaultPawnClass = InvestigatorBP.Succeeded() ? InvestigatorBP.Class.Get() : AAMInvestigator::StaticClass();
 	HUDClass = AAMDebugHUD::StaticClass();
 }
 

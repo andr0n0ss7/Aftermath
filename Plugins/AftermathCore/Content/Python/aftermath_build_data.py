@@ -1,33 +1,19 @@
 """
-Aftermath setup — builds the Kitchen 02:14 greybox inside the Unreal Editor (UE 5.6).
+Aftermath data build — textures, materials, surface library, firearm data and case data (UE 5.6).
 
 Run it from the editor: Tools > Execute Python Script... and pick this file
-(or type in the Output Log, Python mode:  import aftermath_setup; aftermath_setup.run()).
+(or type in the Output Log, Python mode:  import aftermath_build_data; aftermath_build_data.run()).
 
-Safe to run again: assets are updated in place and only actors in the "Aftermath/" outliner folders are rebuilt.
+Never opens, changes or saves a level. Assets are updated in place, so hand edits to the generated materials,
+firearm assets and case asset are overwritten. If only a case or surface JSON changed, use Reimport From Json instead.
 Reads <Project>/AftermathData/ (case data, surface library, textures), which is part of the Git repository.
 """
-import json
 import os
 import unreal
-
-ROOT = "/Game/Aftermath"
-MAP = ROOT + "/Maps/L_Kitchen0214"
-DATA_DIR = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "AftermathData")
+from aftermath_common import CASE_NAME, ROOT, data_file, eal, log
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
-eal = unreal.EditorAssetLibrary
-actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-
-
-def log(msg):
-    unreal.log("[Aftermath] " + msg)
-
-
-def vec(d):
-    return unreal.Vector(d["X"], d["Y"], d["Z"])
 
 
 def get_or_create(name, path, cls, factory):
@@ -39,7 +25,7 @@ def get_or_create(name, path, cls, factory):
 
 # ---------------------------------------------------------------- textures
 def import_textures():
-    src = os.path.join(DATA_DIR, "Textures")
+    src = data_file("Textures")
     tasks = []
     for f in sorted(os.listdir(src)):
         if not f.lower().endswith(".png"):
@@ -183,105 +169,13 @@ def build_materials():
     return mats
 
 
-# ---------------------------------------------------------------- level
-def open_or_create_map():
-    if eal.does_asset_exist(MAP):
-        levels.load_level(MAP)
-        for a in actors.get_all_level_actors():
-            if str(a.get_folder_path()).startswith("Aftermath"):
-                actors.destroy_actor(a)
-        log("Reusing " + MAP)
-    else:
-        levels.new_level(MAP)
-        log("Created " + MAP)
-
-
-def spawn(cls, loc, rot=None, label=None, folder="Aftermath/Lighting"):
-    a = actors.spawn_actor_from_class(cls, loc, rot or unreal.Rotator(0, 0, 0))
-    if label:
-        a.set_actor_label(label)
-    a.set_folder_path(folder)
-    return a
-
-
-def build_blockout(level, mats):
-    cube = eal.load_asset("/Engine/BasicShapes/Cube")
-    plane = eal.load_asset("/Engine/BasicShapes/Plane")
-    for b in level["Boxes"]:
-        a = spawn(unreal.StaticMeshActor, vec(b["Center"]), label=b["Name"], folder="Aftermath/Blockout")
-        smc = a.static_mesh_component
-        smc.set_static_mesh(cube)
-        smc.set_material(0, mats[b["Material"]])
-        s = b["Size"]
-        a.set_actor_scale3d(unreal.Vector(s["X"] / 100.0, s["Y"] / 100.0, s["Z"] / 100.0))
-
-    w = level["WindowPane"]
-    pane = spawn(unreal.StaticMeshActor, vec(w["Center"]), unreal.Rotator(0, 90, 0), "WindowPane", "Aftermath/Blockout")
-    pane.static_mesh_component.set_static_mesh(plane)
-    pane.static_mesh_component.set_material(0, mats["Glass"])
-    pane.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-    pane.set_actor_scale3d(unreal.Vector(w["HeightCm"] / 100.0, w["WidthCm"] / 100.0, 1.0))
-    log("Blockout: %d boxes" % len(level["Boxes"]))
-
-
-def light_component(actor, cls):
-    return actor.get_component_by_class(cls)
-
-
-def build_lighting(level):
-    for L in level["Lights"]:
-        loc = vec(L["Location"])
-        rot = unreal.MathLibrary.find_look_at_rotation(loc, vec(L["Target"])) if "Target" in L else unreal.Rotator(0, 0, 0)
-        cls, ccls = {"Rect": (unreal.RectLight, unreal.RectLightComponent),
-                     "Point": (unreal.PointLight, unreal.PointLightComponent),
-                     "Spot": (unreal.SpotLight, unreal.SpotLightComponent)}[L["Type"]]
-        a = spawn(cls, loc, rot, L["Name"])
-        c = light_component(a, ccls)
-        # Stationary: baked bounce light on DirectX 11, live under Lumen on DirectX 12.
-        c.set_mobility(unreal.ComponentMobility.STATIONARY)
-        c.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
-        c.set_editor_property("intensity", float(L["Intensity"]))
-        col = L["Color"]
-        c.set_light_color(unreal.LinearColor(col[0] / 255.0, col[1] / 255.0, col[2] / 255.0, 1))
-        c.set_editor_property("attenuation_radius", 900.0)
-        if L["Type"] == "Rect":
-            c.set_editor_property("source_width", float(L["Width"]))
-            c.set_editor_property("source_height", float(L["Height"]))
-        if L["Type"] == "Spot":
-            c.set_editor_property("inner_cone_angle", 10.0)
-            c.set_editor_property("outer_cone_angle", 24.0)
-
-    # Reflection captures: DirectX 11 has no Lumen reflections, so each room needs one.
-    for name, loc, radius in [("Reflections_Kitchen", unreal.Vector(250, 200, 140), 420.0),
-                              ("Reflections_Hall", unreal.Vector(-100, 200, 140), 300.0)]:
-        rc = spawn(unreal.SphereReflectionCapture, loc, label=name)
-        light_component(rc, unreal.SphereReflectionCaptureComponent).set_editor_property("influence_radius", radius)
-
-    ppv = spawn(unreal.PostProcessVolume, unreal.Vector(150, 200, 130), label="PPV_Kitchen")
-    ppv.set_editor_property("unbound", True)
-    s = ppv.get_editor_property("settings")
-    s.set_editor_property("override_auto_exposure_method", True)
-    s.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
-    s.set_editor_property("override_auto_exposure_min_brightness", True)
-    s.set_editor_property("auto_exposure_min_brightness", 1.0)
-    s.set_editor_property("override_auto_exposure_max_brightness", True)
-    s.set_editor_property("auto_exposure_max_brightness", 5.0)
-    s.set_editor_property("override_vignette_intensity", True)
-    s.set_editor_property("vignette_intensity", 0.35)
-    ppv.set_editor_property("settings", s)
-
-    ps = level["PlayerStart"]
-    spawn(unreal.PlayerStart, vec(ps["Location"]), unreal.Rotator(0, 0, ps["YawDeg"]), "PlayerStart", "Aftermath/Gameplay")
-    log("Lighting and player start placed")
-
-
-# ---------------------------------------------------------------- case
+# ---------------------------------------------------------------- data assets
 def build_libraries():
     """Surface library (how each material takes a bullet) and one firearm asset per gun in the case."""
     f = unreal.DataAssetFactory()
     f.set_editor_property("data_asset_class", unreal.AMSurfaceLibrary)
     lib = get_or_create("DA_SurfaceLibrary", ROOT + "/Data", unreal.AMSurfaceLibrary, f)
-    if not lib.import_from_json_file(os.path.join(DATA_DIR, "Data", "SurfaceProfiles.json")):
+    if not lib.import_from_json_file(data_file("Data", "SurfaceProfiles.json")):
         raise RuntimeError("Surface library import failed - see the Output Log (LogAMSurfaces).")
     eal.save_loaded_asset(lib)
 
@@ -306,34 +200,23 @@ def build_libraries():
 def build_case():
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.AMCaseData)
-    case = get_or_create("DA_Case_Kitchen0214", ROOT + "/Cases", unreal.AMCaseData, factory)
-    ok = case.import_from_json_file(os.path.join(DATA_DIR, "Data", "Case_Kitchen0214.json"))
+    case = get_or_create(CASE_NAME, ROOT + "/Cases", unreal.AMCaseData, factory)
+    ok = case.import_from_json_file(data_file("Data", "Case_Kitchen0214.json"))
     if not ok:
         raise RuntimeError("Case JSON import failed - see the Output Log (LogAMCase).")
     eal.save_loaded_asset(case)
-    director = spawn(unreal.AMCaseDirector, unreal.Vector(150, 200, 240), label="CaseDirector", folder="Aftermath/Gameplay")
-    director.set_editor_property("case", case)
-
-    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    world.get_world_settings().set_editor_property("default_game_mode", unreal.AMGameMode.static_class())
-    log("Case asset imported and director placed")
+    log("Case asset imported")
 
 
 def run():
-    if not os.path.isdir(DATA_DIR):
-        raise RuntimeError("Copy the kit's Data and Textures folders to " + DATA_DIR)
-    with open(os.path.join(DATA_DIR, "Data", "Level_Kitchen0214_Blockout.json")) as f:
-        level = json.load(f)
     import_textures()
-    mats = build_materials()
-    open_or_create_map()
-    build_blockout(level, mats)
-    build_lighting(level)
+    build_materials()
     build_libraries()
     build_case()
-    levels.save_current_level()
-    eal.save_directory(ROOT, only_if_is_dirty=True, recursive=True)
-    log("Done. Press Play.")
+    # Named folders, not ROOT: saving ROOT would also save an open level that has unsaved changes.
+    for folder in ["Textures", "Materials", "Data", "Firearms", "Cases"]:
+        eal.save_directory(ROOT + "/" + folder, only_if_is_dirty=True, recursive=True)
+    log("Data assets done.")
 
 
 if __name__ == "__main__":
