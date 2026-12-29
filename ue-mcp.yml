@@ -1,0 +1,25 @@
+ue-mcp:
+  version: 1
+  disable:
+    - pcg
+    - foliage
+    - gas
+    - networking
+    - demo
+    - statetree
+    - chooser
+    - epic
+    - datasmith
+    - metahuman
+    - dataflow
+    - conversation
+    - source_control
+    - feedback
+  nativeTools:
+    enabled: false
+  context:
+    strategy: lean
+  contentRoots:
+    - /Game/
+tasks: {}
+flows: {}

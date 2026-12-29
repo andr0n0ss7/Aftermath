@@ -12,3 +12,5 @@ DerivedDataCache/
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
 error_outputlist.txt
+ue-mcp.local.yml
+.ue-mcp/sources/
