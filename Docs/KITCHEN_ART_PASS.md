@@ -100,9 +100,16 @@ Migrate only what is used into `Content/Aftermath/Environment/`.
 
 ## 5. Window exterior (P1)
 
-No more black void. Cheapest believable option, built by Claude Code from primitives:
-a building facade across the street 15–20 m away (boxes with a few emissive windows, one lit), a street lamp with an
-emissive head (the streetlight source), and a dark sky. No real place, no signage with real names.
+No more black void. Agreed approach (30 Dec): a **night street HDRI** (CC0, Poly Haven, taken from street level or a
+low first floor, no readable real signage) at **2K**, used twice:
+
+- **Backdrop:** shown on a large unlit dome or sphere around the flat (the HDRI Backdrop plugin or a simple inverted
+  sphere with an unlit material). Costs one mesh and one texture; seen only through the window.
+- **Lighting:** the same HDRI as the Static sky light's Specified Cubemap, at low intensity, so the fill through the
+  window matches what the player sees. Baked, so no runtime cost.
+
+Optionally one street lamp mesh just outside the window for parallax, its head emissive and aligned with the
+streetlight spot. The window glass (`M_AM_Glass`) must stay see-through with the crack decals visible.
 
 ## 6. Generated in code (Claude here or Claude Code)
 
