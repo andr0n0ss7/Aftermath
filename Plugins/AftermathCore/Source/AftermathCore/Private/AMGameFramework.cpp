@@ -60,6 +60,22 @@ namespace AMHud
 	static const FLinearColor Quiet(0.58f, 0.63f, 0.65f);
 	static const FLinearColor Marker(0.94f, 0.75f, 0.18f);
 	static const FLinearColor Good(0.38f, 0.75f, 0.56f);
+	static const FLinearColor PlateColor(0.02f, 0.03f, 0.035f, 0.7f);
+
+	// See-through dark plate for text drawn straight over the scene, so it stays readable in the flashlight beam.
+	// Draw it before the text, with the same position and scale that Line() gets.
+	static void Plate(AHUD& Hud, TConstArrayView<FString> Lines, float X, float Y, float Scale = 1.f)
+	{
+		float Widest = 0.f;
+		for (const FString& L : Lines)
+		{
+			float LineW = 0.f, LineH = 0.f;
+			Hud.GetTextSize(L, LineW, LineH, GEngine->GetMediumFont(), Scale);
+			Widest = FMath::Max(Widest, LineW);
+		}
+		if (Widest <= 0.f) { return; }
+		Hud.DrawRect(PlateColor, X - 8.f, Y - 4.f, Widest + 16.f, 20.f * Scale * Lines.Num() + 6.f);
+	}
 
 	static FString TestText(EAMTestResult R)
 	{
@@ -168,7 +184,9 @@ void AAMDebugHUD::DrawHUD()
 		DrawRect(AMHud::Marker, CX - 1, CY - 6, 2, 12);
 		float Y = CY + 18.f;
 		const FString Label = Me->Focused->GetShortLabel() + (Me->Focused->IsDocumented() ? FString::Printf(TEXT("  #%d"), Me->Focused->MarkerNumber) : FString());
-		Line(Label + TEXT("   [E] inspect"), CX - 120.f, Y, AMHud::Ink);
+		const FString Prompt = Label + TEXT("   [E] inspect");
+		AMHud::Plate(*this, { Prompt }, CX - 120.f, Y);
+		Line(Prompt, CX - 120.f, Y, AMHud::Ink);
 	}
 	else
 	{
@@ -177,13 +195,17 @@ void AAMDebugHUD::DrawHUD()
 
 	// Top bar.
 	float Y = 16.f;
+	TArray<FString> TopBar;
 	if (Sub->Case)
 	{
-		Line(FString::Printf(TEXT("CASE %s  %s"), *Sub->Case->CaseId, *Sub->Case->Title.ToString()), 20.f, Y, AMHud::Marker);
+		TopBar.Add(FString::Printf(TEXT("CASE %s  %s"), *Sub->Case->CaseId, *Sub->Case->Title.ToString()));
 	}
-	Line(FString::Printf(TEXT("Swabs %d   Lab requests %d   Documented %d   Strings %d   Figures %d   %s"),
+	TopBar.Add(FString::Printf(TEXT("Swabs %d   Lab requests %d   Documented %d   Strings %d   Figures %d   %s"),
 		Sub->SwabsLeft, Sub->LabRequestsLeft, Sub->CountDocumented(), Sub->Strings.Num(), Sub->Figures.Num(),
-		Sub->bAssisted ? TEXT("Assisted") : TEXT("Expert")), 20.f, Y, AMHud::Quiet);
+		Sub->bAssisted ? TEXT("Assisted") : TEXT("Expert")));
+	AMHud::Plate(*this, TopBar, 20.f, Y);
+	if (Sub->Case) { Line(TopBar[0], 20.f, Y, AMHud::Marker); }
+	Line(TopBar.Last(), 20.f, Y, AMHud::Quiet);
 
 	// Selected trace panel.
 	if (AAMEvidenceActor* E = Me->Selected)
@@ -265,9 +287,12 @@ void AAMDebugHUD::DrawHUD()
 	if (GetWorld()->GetTimeSeconds() - LastMessageTime < 4.0)
 	{
 		float MY = H - 120.f;
+		AMHud::Plate(*this, { LastMessage }, CX - 300.f, MY, 1.1f);
 		Line(LastMessage, CX - 300.f, MY, AMHud::Ink, 1.1f);
 	}
 
 	float HY = H - 40.f;
-	Line(TEXT("WASD move  Shift fast  C crouch  F light  E inspect  G figure  Tab report"), 20.f, HY, AMHud::Quiet);
+	const FString Controls = TEXT("WASD move  Shift fast  C crouch  F light  E inspect  G figure  Tab report");
+	AMHud::Plate(*this, { Controls }, 20.f, HY);
+	Line(Controls, 20.f, HY, AMHud::Quiet);
 }
