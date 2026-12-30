@@ -209,7 +209,53 @@ def build_glass_material():
 
     mel.connect_material_property(t, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(mx, "", unreal.MaterialProperty.MP_OPACITY)
+    # Baked lights barely reach translucency, so the cracks carry a little light of their own to read at night.
+    crack = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, 550)
+    mel.connect_material_expressions(t, "RGB", crack, "A")
+    mel.connect_material_expressions(t, "A", crack, "B")
+    glow = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, 50, 550)
+    mel.connect_material_expressions(crack, "", glow, "A")
+    mel.connect_material_expressions(scalar_param(m, "CrackGlow", 0.0, -150, 700), "", glow, "B")
+    mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     mel.connect_material_property(scalar_param(m, "Roughness", 0.05, -150, 450), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(m)
+    return m
+
+
+def build_backdrop_material():
+    """M_AM_Backdrop: unlit HDRI for the dome outside the windows. Sampled by view direction, so it sits at infinity."""
+    m = get_or_create("M_AM_Backdrop", ROOT + "/Materials", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    clear_graph(m)
+
+    view = mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+    yaw = scalar_param(m, "YawDegrees", 0.0, -900, 120)
+    direction = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -650, 0)
+    direction.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    direction.set_editor_property("code",
+        "float s, c;\n"
+        "sincos(radians(Yaw), s, c);\n"
+        "float3 d = -View;\n"
+        "return float3(d.x * c + d.y * s, d.y * c - d.x * s, d.z);")
+    inputs = []
+    for n in ["View", "Yaw"]:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        inputs.append(ci)
+    direction.set_editor_property("inputs", inputs)
+    mel.connect_material_expressions(view, "", direction, "View")
+    mel.connect_material_expressions(yaw, "", direction, "Yaw")
+
+    t = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameterCube, -400, 0)
+    t.set_editor_property("parameter_name", "Sky")
+    t.set_editor_property("texture", tex("T_HDRI_StreetNight"))
+    t.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    mel.connect_material_expressions(direction, "", t, "UVs")
+    mul = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, 0)
+    mel.connect_material_expressions(t, "RGB", mul, "A")
+    mel.connect_material_expressions(scalar_param(m, "Brightness", 1.0, -400, 250), "", mul, "B")
+    mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     mel.recompile_material(m)
     return m
 
@@ -248,7 +294,11 @@ def build_materials():
                   ("MI_Decoy_PaintedHole", "T_Decoy_PaintedHole"), ("MI_Decoy_WallPlugs", "T_Decoy_WallPlugs"),
                   ("MI_Defect_Ricochet", "T_Defect_Ricochet")]:
         instance(mi, decal, textures={"Defect": tex(t)})
-    mats["Glass"] = instance("MI_Glass_KitchenWindow", glass, textures={"Cracks": tex("T_Glass_KitchenWindow_Cracks")})
+    mats["Glass"] = instance("MI_Glass_KitchenWindow", glass, scalars={"CrackGlow": 2.5},
+                             textures={"Cracks": tex("T_Glass_KitchenWindow_Cracks")})
+    # The HDRI is imported by hand (it is not in AftermathData), so a fresh clone may not have it.
+    if eal.does_asset_exist(ROOT + "/Textures/T_HDRI_StreetNight"):
+        instance("MI_Backdrop_StreetNight", build_backdrop_material(), scalars={"Brightness": 5.0, "YawDegrees": -134.0})
     log("Materials built")
     return mats
 

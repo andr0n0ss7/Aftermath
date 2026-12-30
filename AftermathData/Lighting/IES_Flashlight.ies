@@ -1,0 +1,10 @@
+IESNA:LM-63-2002
+[TEST] Aftermath flashlight, hand-written, not a measured lamp
+[MANUFAC] Aftermath
+[LUMINAIRE] Torch: soft bright centre, even middle, faint ring near 21 degrees
+TILT=NONE
+1 1000 1 21 1 1 2 0 0 0
+1 1 1
+0 2 4 6 8 10 12 14 16 18 19 20 21 22 23 24 26 28 30 32 180
+0
+1000 995 975 940 895 850 810 775 740 700 690 720 770 760 690 600 430 260 120 0 0
