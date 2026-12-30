@@ -15,10 +15,10 @@ dim, where the flashlight beam clearly matters.
 | --- | --- | --- |
 | Kitchen ceiling light | Stationary | **Off** as found (switch can be added later). Keep the fixture mesh |
 | Cooker hood light | Stationary | On, 2700 K, low (about 150 lm), small attenuation radius: a warm pool on the hob and worktop |
-| Hallway ceiling light | Stationary | On, 2700 K, dim (about 300 lm): the light the investigator walks in from |
-| Streetlight through the window | Static spot outside | 2000 K sodium orange, angled down through the window onto the floor and island |
+| Hallway ceiling light | Stationary | On, 3000 K, dim (about 300 lm): the light the investigator walks in from |
+| Streetlight through the window | Static spot outside | 2200 K sodium orange, about 400 lm, aimed through the window onto the island and floor, not the side wall |
 | Night fill | Sky light, Static | Very low, slightly blue, so dark corners are not pure black |
-| Flashlight | Movable | Unchanged (tune in `BP_Investigator`); add an IES profile for a real torch ring |
+| Flashlight | Movable | `BP_Investigator`: 280 lm, cones 14°/30°, Narrow1000 IES profile, inverse-square close-range dimmer (DimMinLumens floor) |
 
 - **Exposure:** Post Process Volume (unbound) → Exposure → Metering Mode **Manual**, Apply Physical Camera Exposure
   **off**, then tune Exposure Compensation until the room reads dim and the flashlight spot is clearly brighter.
