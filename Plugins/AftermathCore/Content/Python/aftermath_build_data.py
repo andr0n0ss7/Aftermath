@@ -38,11 +38,24 @@ def import_textures():
         t.set_editor_property("save", True)
         tasks.append(t)
     tools.import_asset_tasks(tasks)
+    set_up_crack_texture()
     log("Imported %d textures" % len(tasks))
 
 
 def tex(name):
     return eal.load_asset(ROOT + "/Textures/" + name)
+
+
+def set_up_crack_texture():
+    """The crack drawing is 4096x3803. Unreal makes no mipmaps for such sizes, so thin cracks break into dots and the
+    texture stays uncompressed. Stretching (not padding) to a power of two keeps the UVs on the bullet holes."""
+    t = tex("T_Glass_KitchenWindow_Cracks")
+    t.set_editor_property("power_of_two_mode", unreal.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO)
+    t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+    t.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    t.set_editor_property("never_stream", False)
+    t.set_editor_property("max_texture_size", 2048)
+    eal.save_loaded_asset(t)
 
 
 # ---------------------------------------------------------------- materials
@@ -172,7 +185,9 @@ def build_glass_material():
     m = get_or_create("M_AM_Glass", ROOT + "/Materials", unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("two_sided", True)
-    mel.delete_all_material_expressions(m)
+    # Lit per pixel, so the flashlight catches the cracks.
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    clear_graph(m)
 
     uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
     flip_u = scalar_param(m, "FlipU", 0.0, -900, 120)
@@ -196,28 +211,57 @@ def build_glass_material():
     mel.connect_material_expressions(flip_v, "", custom, "FlipV")
     mel.connect_material_expressions(swap, "", custom, "Swap")
 
-    t = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -400, 100)
-    t.set_editor_property("parameter_name", "Cracks")
-    t.set_editor_property("texture", tex("T_Glass_KitchenWindow_Cracks"))
-    mel.connect_material_expressions(custom, "", t, "UVs")
+    # Two reads of the same texture: the lines themselves, and a blurred copy (mip bias) for the frosted edge beside them.
+    def cracks(bias, y):
+        e = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -400, y)
+        e.set_editor_property("parameter_name", "Cracks")
+        e.set_editor_property("texture", tex("T_Glass_KitchenWindow_Cracks"))
+        e.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
+        e.set_editor_property("const_mip_value", bias)
+        mel.connect_material_expressions(custom, "", e, "UVs")
+        return e
 
-    floor_ = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -400, 350)
-    floor_.set_editor_property("r", 0.06)
-    mx = mel.create_material_expression(m, unreal.MaterialExpressionMax, -150, 250)
-    mel.connect_material_expressions(t, "A", mx, "A")
-    mel.connect_material_expressions(floor_, "", mx, "B")
+    def combine(cls, a, a_out, b, x, y):
+        e = mel.create_material_expression(m, cls, x, y)
+        mel.connect_material_expressions(a, a_out, e, "A")
+        mel.connect_material_expressions(b, "", e, "B")
+        return e
 
-    mel.connect_material_property(t, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(mx, "", unreal.MaterialProperty.MP_OPACITY)
-    # Baked lights barely reach translucency, so the cracks carry a little light of their own to read at night.
-    crack = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, 550)
-    mel.connect_material_expressions(t, "RGB", crack, "A")
-    mel.connect_material_expressions(t, "A", crack, "B")
-    glow = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, 50, 550)
-    mel.connect_material_expressions(crack, "", glow, "A")
-    mel.connect_material_expressions(scalar_param(m, "CrackGlow", 0.0, -150, 700), "", glow, "B")
-    mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.connect_material_property(scalar_param(m, "Roughness", 0.05, -150, 450), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    lines = cracks(0, 100)
+    haze = cracks(3, 400)
+    line_mask = combine(unreal.MaterialExpressionMultiply, lines, "A", scalar_param(m, "CrackOpacity", 1.6, -400, 300), -150, 200)
+    haze_mask = combine(unreal.MaterialExpressionMultiply, haze, "A", scalar_param(m, "CrackHaze", 0.25, -400, 600), -150, 400)
+    total = combine(unreal.MaterialExpressionAdd, line_mask, "", haze_mask, 0, 300)
+    mask = mel.create_material_expression(m, unreal.MaterialExpressionSaturate, 120, 300)
+    mel.connect_material_expressions(total, "", mask, "")
+
+    # Broken glass only scatters the light that reaches it: pale in the torch beam, faint in the dark.
+    tint = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -400, -150)
+    tint.set_editor_property("parameter_name", "CrackTint")
+    tint.set_editor_property("default_value", unreal.LinearColor(0.45, 0.49, 0.49, 1))
+    base = combine(unreal.MaterialExpressionMultiply, lines, "RGB", tint, -150, -50)
+    mel.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Baked bounce light barely reaches translucency. CrackAmbient stands in for it: keep it no brighter than the wall
+    # around the window, or the cracks look as if they glow.
+    # Opacity already fades it with the mask, so this only keeps it off the clean pane; thin, distant cracks keep theirs.
+    gain = mel.create_material_expression(m, unreal.MaterialExpressionConstant, 120, 130)
+    gain.set_editor_property("r", 8.0)
+    on_crack = mel.create_material_expression(m, unreal.MaterialExpressionSaturate, 280, 80)
+    mel.connect_material_expressions(combine(unreal.MaterialExpressionMultiply, mask, "", gain, 200, 80), "", on_crack, "")
+    lift = combine(unreal.MaterialExpressionMultiply, base, "", on_crack, 360, 0)
+    ambient = combine(unreal.MaterialExpressionMultiply, lift, "", scalar_param(m, "CrackAmbient", 1.0, 280, 130), 450, 0)
+    mel.connect_material_property(ambient, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    opacity = combine(unreal.MaterialExpressionMax, mask, "", scalar_param(m, "PaneOpacity", 0.06, 0, 450), 280, 300)
+    mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+
+    # The clean pane is smooth; the fracture faces are rough.
+    rough = mel.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, 280, 550)
+    mel.connect_material_expressions(scalar_param(m, "Roughness", 0.05, 0, 550), "", rough, "A")
+    mel.connect_material_expressions(scalar_param(m, "CrackRoughness", 0.45, 0, 650), "", rough, "B")
+    mel.connect_material_expressions(mask, "", rough, "Alpha")
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(m)
     return m
 
@@ -294,7 +338,8 @@ def build_materials():
                   ("MI_Decoy_PaintedHole", "T_Decoy_PaintedHole"), ("MI_Decoy_WallPlugs", "T_Decoy_WallPlugs"),
                   ("MI_Defect_Ricochet", "T_Defect_Ricochet")]:
         instance(mi, decal, textures={"Defect": tex(t)})
-    mats["Glass"] = instance("MI_Glass_KitchenWindow", glass, scalars={"CrackGlow": 2.5},
+    # The pane is a plane turned upright: these two switches put the drawn holes on the evidence positions.
+    mats["Glass"] = instance("MI_Glass_KitchenWindow", glass, scalars={"SwapUV": 1.0, "FlipV": 1.0},
                              textures={"Cracks": tex("T_Glass_KitchenWindow_Cracks")})
     # The HDRI is imported by hand (it is not in AftermathData), so a fresh clone may not have it.
     if eal.does_asset_exist(ROOT + "/Textures/T_HDRI_StreetNight"):

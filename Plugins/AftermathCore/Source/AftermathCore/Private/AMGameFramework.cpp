@@ -177,20 +177,14 @@ void AAMDebugHUD::DrawHUD()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float CX = W * 0.5f, CY = H * 0.5f;
 
-	// Crosshair: a dot, a yellow ring when on a trace.
+	// No crosshair: the prompt alone shows when the view is on a trace.
 	if (Me->Focused)
 	{
-		DrawRect(AMHud::Marker, CX - 6, CY - 1, 12, 2);
-		DrawRect(AMHud::Marker, CX - 1, CY - 6, 2, 12);
 		float Y = CY + 18.f;
 		const FString Label = Me->Focused->GetShortLabel() + (Me->Focused->IsDocumented() ? FString::Printf(TEXT("  #%d"), Me->Focused->MarkerNumber) : FString());
 		const FString Prompt = Label + TEXT("   [E] inspect");
 		AMHud::Plate(*this, { Prompt }, CX - 120.f, Y);
 		Line(Prompt, CX - 120.f, Y, AMHud::Ink);
-	}
-	else
-	{
-		DrawRect(AMHud::Ink, CX - 2, CY - 2, 4, 4);
 	}
 
 	// Top bar.
